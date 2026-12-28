@@ -1,10 +1,12 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { CvEntity } from './entities/cv.entity';
 import { SkillEntity } from '../skill/entities/skill.entity';
 import { CreateCvDto } from './dto/create-cv.dto';
 import { UpdateCvDto } from './dto/update-cv.dto';
+import { AuthenticatedUser } from '../common/types/request-with-user';
+import { Role } from '../user/enums/role.enum';
 
 @Injectable()
 export class CvService {
@@ -15,20 +17,27 @@ export class CvService {
     private readonly skillRepository: Repository<SkillEntity>,
   ) {}
 
-  async create(createCvDto: CreateCvDto): Promise<CvEntity> {
+  async create(createCvDto: CreateCvDto, userId: number): Promise<CvEntity> {
     const { skillIds, ...cvData } = createCvDto;
 
-    const cv = this.cvRepository.create(cvData);
+    const cv = this.cvRepository.create({ ...cvData, userId });
     cv.skills = await this.resolveSkills(skillIds);
 
     return this.cvRepository.save(cv);
   }
 
-  findAll(): Promise<CvEntity[]> {
-    return this.cvRepository.find({ relations: ['skills', 'user'] });
+  /**
+   * TP2 slide 14: an admin sees every Cv; a regular user only sees their
+   * own — enforced here by filtering the query, not by blocking access
+   * (unlike AdminGuard, which is a hard yes/no gate on a whole route).
+   */
+  findAll(user: AuthenticatedUser): Promise<CvEntity[]> {
+    const where = user.role === Role.ADMIN ? {} : { userId: user.userId };
+
+    return this.cvRepository.find({ where, relations: ['skills', 'user'] });
   }
 
-  async findOne(id: number): Promise<CvEntity> {
+  async findOne(id: number, user: AuthenticatedUser): Promise<CvEntity> {
     const cv = await this.cvRepository.findOne({
       where: { id },
       relations: ['skills', 'user'],
@@ -38,11 +47,17 @@ export class CvService {
       throw new NotFoundException(`Cv with id ${id} not found`);
     }
 
+    this.ensureOwnerOrAdmin(cv, user);
+
     return cv;
   }
 
-  async update(id: number, updateCvDto: UpdateCvDto): Promise<CvEntity> {
-    const cv = await this.findOne(id);
+  async update(
+    id: number,
+    updateCvDto: UpdateCvDto,
+    user: AuthenticatedUser,
+  ): Promise<CvEntity> {
+    const cv = await this.findOne(id, user);
     const { skillIds, ...cvData } = updateCvDto;
 
     Object.assign(cv, cvData);
@@ -53,19 +68,25 @@ export class CvService {
     return this.cvRepository.save(cv);
   }
 
-  async remove(id: number): Promise<void> {
-    const result = await this.cvRepository.delete(id);
+  async remove(id: number, user: AuthenticatedUser): Promise<void> {
+    // Loads the Cv first so ownership can be checked before deleting.
+    await this.findOne(id, user);
 
-    if (result.affected === 0) {
-      throw new NotFoundException(`Cv with id ${id} not found`);
-    }
+    await this.cvRepository.delete(id);
   }
 
   /**
-   * Turns a list of skill ids coming from the DTO into the actual
-   * SkillEntity instances TypeORM needs to populate the many-to-many
-   * relation (it cannot relate rows from bare numbers).
+   * TP2 slide 12: a regular user may only read/modify/delete their own
+   * Cvs; an admin bypasses this check entirely (slide 14).
    */
+  private ensureOwnerOrAdmin(cv: CvEntity, user: AuthenticatedUser): void {
+    if (user.role !== Role.ADMIN && cv.userId !== user.userId) {
+      throw new ForbiddenException(
+        'Vous ne pouvez accéder qu’à vos propres Cvs.',
+      );
+    }
+  }
+
   private async resolveSkills(skillIds?: number[]): Promise<SkillEntity[]> {
     if (!skillIds || skillIds.length === 0) {
       return [];

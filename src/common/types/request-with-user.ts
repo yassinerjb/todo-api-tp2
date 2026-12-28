@@ -9,6 +9,9 @@ import { Request } from 'express';
  */
 export interface AuthenticatedUser {
   userId: number;
+  // Only present once the request went through the real Passport JWT guard
+  // (AuthUserMiddleware, kept only for comparison, never sets it).
+  role?: string;
 }
 
 export interface RequestWithUser extends Request {

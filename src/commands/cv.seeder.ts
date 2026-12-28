@@ -4,13 +4,14 @@ import {
   randLastName,
   randJobTitle,
   randUserName,
+  randEmail,
   randWord,
   randNumber,
   randFilePath,
 } from '@ngneat/falso';
 import { AppModule } from '../app.module';
 import { SkillService } from '../skill/skill.service';
-import { UserService } from '../user/user.service';
+import { AuthService } from '../auth/auth.service';
 import { CvService } from '../cv/cv.service';
 
 /**
@@ -35,7 +36,7 @@ async function bootstrap() {
   const app = await NestFactory.createApplicationContext(AppModule);
 
   const skillService = app.get(SkillService);
-  const userService = app.get(UserService);
+  const authService = app.get(AuthService);
   const cvService = app.get(CvService);
 
   const skills = await Promise.all(
@@ -44,9 +45,15 @@ async function bootstrap() {
     ),
   );
 
-  await Promise.all(
+  // Seeded through AuthService (not a plain repository.save) so every
+  // password is hashed exactly like a real registration would.
+  const users = await Promise.all(
     Array.from({ length: USERS_TO_SEED }, () =>
-      userService.create({ username: randUserName() }),
+      authService.register({
+        username: randUserName(),
+        email: randEmail(),
+        password: 'password123',
+      }),
     ),
   );
 
@@ -57,15 +64,20 @@ async function bootstrap() {
       .sort(() => Math.random() - 0.5)
       .map((skill) => skill.id);
 
-    await cvService.create({
-      name: randLastName(),
-      firstname: randFirstName(),
-      age: randNumber({ min: 20, max: 60 }),
-      cin: String(randNumber({ min: 10000000, max: 99999999 })),
-      job: randJobTitle(),
-      path: randFilePath(),
-      skillIds,
-    });
+    const owner = users[randNumber({ min: 0, max: users.length - 1 })];
+
+    await cvService.create(
+      {
+        name: randLastName(),
+        firstname: randFirstName(),
+        age: randNumber({ min: 20, max: 60 }),
+        cin: String(randNumber({ min: 10000000, max: 99999999 })),
+        job: randJobTitle(),
+        path: randFilePath(),
+        skillIds,
+      },
+      owner.id,
+    );
   }
 
   console.log(

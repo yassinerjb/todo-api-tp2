@@ -2,7 +2,6 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UserEntity } from './entities/user.entity';
-import { CreateUserDto } from './dto/create-user.dto';
 
 @Injectable()
 export class UserService {
@@ -10,10 +9,6 @@ export class UserService {
     @InjectRepository(UserEntity)
     private readonly userRepository: Repository<UserEntity>,
   ) {}
-
-  create(createUserDto: CreateUserDto): Promise<UserEntity> {
-    return this.userRepository.save(createUserDto);
-  }
 
   findAll(): Promise<UserEntity[]> {
     return this.userRepository.find();
@@ -27,5 +22,16 @@ export class UserService {
     }
 
     return user;
+  }
+
+  /**
+   * TP2 slide 13's remark: "le propriétaire de l'application peut ajouter
+   * des rôles à tout moment" — this is that mechanism. Guarded by
+   * JwtAuthGuard + AdminGuard at the controller level (see UserController).
+   */
+  async updateRole(id: number, role: string): Promise<UserEntity> {
+    await this.findOne(id);
+    await this.userRepository.update(id, { role });
+    return this.findOne(id);
   }
 }
