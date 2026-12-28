@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { TodoEntity } from './entities/todo.entity';
@@ -34,8 +34,11 @@ export class TodoService {
    * guaranteed to go through the entity's own defaults/hooks the same way
    * an explicit instance would.
    */
-  async addTodo(createTodoDto: CreateTodoDto): Promise<TodoEntity> {
-    return this.todoRepository.save(createTodoDto);
+  async addTodo(
+    createTodoDto: CreateTodoDto,
+    userId: number,
+  ): Promise<TodoEntity> {
+    return this.todoRepository.save({ ...createTodoDto, userId });
   }
 
   /**
@@ -46,8 +49,9 @@ export class TodoService {
    */
   async addTodoWithEntityInstance(
     createTodoDto: CreateTodoDto,
+    userId: number,
   ): Promise<TodoEntity> {
-    const todo = this.todoRepository.create(createTodoDto);
+    const todo = this.todoRepository.create({ ...createTodoDto, userId });
     return this.todoRepository.save(todo);
   }
 
@@ -90,29 +94,30 @@ export class TodoService {
   async updateTodo(
     id: number,
     updateTodoDto: UpdateTodoDto,
+    userId: number,
   ): Promise<TodoEntity> {
-    // Ensures a 404 is thrown before attempting the update.
-    await this.findOne(id);
+    // Ensures a 404 is thrown before attempting the update, and loads the
+    // todo so its owner can be checked.
+    const todo = await this.findOne(id);
+    this.ensureOwner(todo, userId);
 
     await this.todoRepository.update(id, updateTodoDto);
 
     return this.findOne(id);
   }
 
-  async deleteTodo(id: number): Promise<void> {
-    const result = await this.todoRepository.delete(id);
+  async deleteTodo(id: number, userId: number): Promise<void> {
+    const todo = await this.findOne(id);
+    this.ensureOwner(todo, userId);
 
-    if (result.affected === 0) {
-      throw new NotFoundException(`Todo with id ${id} not found`);
-    }
+    await this.todoRepository.delete(id);
   }
 
-  async softDeleteTodo(id: number): Promise<void> {
-    const result = await this.todoRepository.softDelete(id);
+  async softDeleteTodo(id: number, userId: number): Promise<void> {
+    const todo = await this.findOne(id);
+    this.ensureOwner(todo, userId);
 
-    if (result.affected === 0) {
-      throw new NotFoundException(`Todo with id ${id} not found`);
-    }
+    await this.todoRepository.softDelete(id);
   }
 
   async restoreTodo(id: number): Promise<void> {
@@ -144,5 +149,17 @@ export class TodoService {
     }
 
     return Array.from(counts, ([status, count]) => ({ status, count }));
+  }
+
+  /**
+   * Only the user who created a todo (its `userId`) may update/delete it.
+   * `userId` comes from AuthUserMiddleware (or, later, the real JWT guard).
+   */
+  private ensureOwner(todo: TodoEntity, userId: number): void {
+    if (todo.userId !== userId) {
+      throw new ForbiddenException(
+        'Vous ne pouvez modifier ou supprimer que les todos que vous avez créés.',
+      );
+    }
   }
 }

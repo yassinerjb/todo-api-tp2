@@ -10,25 +10,33 @@ import {
   Patch,
   Post,
   Query,
+  Req,
 } from '@nestjs/common';
 import { TodoService } from './todo.service';
 import { CreateTodoDto } from './dto/create-todo.dto';
 import { UpdateTodoDto } from './dto/update-todo.dto';
 import { SearchTodoDto } from './dto/search-todo.dto';
+import type { RequestWithUser } from '../common/types/request-with-user';
 
 @Controller('todo')
 export class TodoController {
   constructor(private readonly todoService: TodoService) {}
 
   @Post()
-  create(@Body() createTodoDto: CreateTodoDto) {
-    return this.todoService.addTodo(createTodoDto);
+  create(@Body() createTodoDto: CreateTodoDto, @Req() req: RequestWithUser) {
+    return this.todoService.addTodo(createTodoDto, req.user!.userId);
   }
 
   // Kept to compare the two ways of inserting a row (see TodoService).
   @Post('alt')
-  createWithEntityInstance(@Body() createTodoDto: CreateTodoDto) {
-    return this.todoService.addTodoWithEntityInstance(createTodoDto);
+  createWithEntityInstance(
+    @Body() createTodoDto: CreateTodoDto,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.todoService.addTodoWithEntityInstance(
+      createTodoDto,
+      req.user!.userId,
+    );
   }
 
   // GET /todo/stats/by-status must be declared BEFORE GET /todo/:id,
@@ -52,20 +60,24 @@ export class TodoController {
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateTodoDto: UpdateTodoDto,
+    @Req() req: RequestWithUser,
   ) {
-    return this.todoService.updateTodo(id, updateTodoDto);
+    return this.todoService.updateTodo(id, updateTodoDto, req.user!.userId);
   }
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.todoService.deleteTodo(id);
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithUser) {
+    return this.todoService.deleteTodo(id, req.user!.userId);
   }
 
   @Delete(':id/soft')
   @HttpCode(HttpStatus.NO_CONTENT)
-  softRemove(@Param('id', ParseIntPipe) id: number) {
-    return this.todoService.softDeleteTodo(id);
+  softRemove(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: RequestWithUser,
+  ) {
+    return this.todoService.softDeleteTodo(id, req.user!.userId);
   }
 
   @Patch(':id/restore')

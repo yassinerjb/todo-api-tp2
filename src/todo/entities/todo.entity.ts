@@ -19,4 +19,10 @@ export class TodoEntity extends AbstractEntity {
     default: StatusEnum.PENDING,
   })
   status: StatusEnum;
+
+  // Id of the user who created this todo (extracted from the `auth-user`
+  // JWT by AuthUserMiddleware). Nullable because todos created before this
+  // exercise, or through calls that happen to bypass it, have no owner.
+  @Column({ type: 'int', nullable: true })
+  userId: number | null;
 }

@@ -5,6 +5,9 @@ import { AppService } from './app.service';
 import { CommonModule } from './common/common.module';
 import { TodoModule } from './todo/todo.module';
 import { ExampleModule } from './example/example.module';
+import { CvModule } from './cv/cv.module';
+import { SkillModule } from './skill/skill.module';
+import { UserModule } from './user/user.module';
 
 @Module({
   imports: [
@@ -20,6 +23,9 @@ import { ExampleModule } from './example/example.module';
     CommonModule,
     TodoModule,
     ExampleModule,
+    CvModule,
+    SkillModule,
+    UserModule,
   ],
   controllers: [AppController],
   providers: [AppService],
